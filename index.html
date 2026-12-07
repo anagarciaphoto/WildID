@@ -44,6 +44,7 @@ html.hc{--bg:#fff;--card:#fff;--ink:#000;--mute:#1a1a1a;--line:#555;--acc:#00573
 <video id="vid" playsinline muted hidden></video>
 <img id="pv" alt="Selected photo" hidden><canvas id="cv" hidden style="display:block;margin:0 auto 8px;border-radius:12px;touch-action:none;max-width:100%"></canvas><p class="fine" id="chh" hidden>Drag the box or its corners to frame just the subject you want identified.</p>
 <div class="row" id="b0"><button id="cam">📷 Live Camera</button><button class="s" id="up">🖼️ Upload Photo</button><button class="s" id="bt">🗂️ Batch identify</button></div>
+<label class="fine" style="display:block;margin:8px 0"><input type="checkbox" id="bcrop"> ✂️ Crop each batch photo first</label>
 <div class="row" id="b1" hidden><button id="snap">Capture</button><button class="s" id="x1">Cancel</button></div>
 <div class="row" id="b2" hidden><button id="go">🔍 Identify</button><button class="s" id="rc">✂️ Crop</button><button class="s" id="re">Choose Another</button></div>
 <div class="row" id="b3" hidden><button id="cu">✂️ Use crop</button><button class="s" id="cf">Use full photo</button></div>
@@ -85,9 +86,9 @@ function show(d){
  const c=sec('Best match · '+(d.category||'subject'));
  c.append(h('p','name',top.common),h('p','sci',top.scientific));
  const pc=Math.max(0,Math.min(100,Math.round(top.confidence||0)));c.append(h('p','pct',pc+'% match'));
- const bar=h('div','bar'),i=h('i');i.style.width=pc+'%';bar.append(i);c.append(bar);
+ const bar=h('div','bar'),i=h('i');i.style.width=pc+'%';bar.append(i);c.append(bar,photoRow(top));
  if(m.length>1){c.append(h('h2',0,'Other possibilities'));c.lastChild.style.marginTop='14px';
-  m.slice(1).forEach(o=>{const b=h('button','alt',Math.round(o.confidence||0)+'% · '+o.common);b.append(h('small',0,o.scientific+' — tap for details'));b.onclick=()=>run(o.common+' ('+o.scientific+')');c.append(b)})}
+  m.slice(1).forEach(o=>{const b=h('button','alt',Math.round(o.confidence||0)+'% · '+o.common);b.append(h('small',0,o.scientific+' — tap for details'));b.onclick=()=>run(o.common+' ('+o.scientific+')');c.append(b,photoRow(o,true))})}
  out.append(c);
  const s=x.safety;if(s){const lv=['safe','caution','danger'].includes(s.level)?s.level:'caution';
   const b=h('div','ban '+lv);b.append(h('b',0,(lv==='danger'?'⚠️ ':lv==='caution'?'⚡ ':'✅ ')+(s.summary||'Safety')),h('span',0,s.notes||''));out.append(b)}
@@ -448,27 +449,29 @@ $('#f3').onchange=e=>{const fs=[...e.target.files].slice(0,20);e.target.value=''
 async function runBatch(files){
  const box=$('#bat'),items=[],card=h('div','card'),prog=h('p',0,''),list=h('div'),stop=h('button','s mini','Stop'),sv=h('button',0,'Save selected to My Sightings');let halt=false;
  box.replaceChildren();$('#out').replaceChildren();stop.onclick=()=>{halt=true};card.append(h('h2',0,'\ud83d\uddc2\ufe0f Batch identify'),prog,stop);box.append(card,list);box.scrollIntoView({behavior:'smooth'});
+ const crops=[];if($('#bcrop').checked){for(let i=0;i<files.length;i++)crops.push(await cropDialog(URL.createObjectURL(files[i]),'Crop photo '+(i+1)+' of '+files.length))}
  for(let i=0;i<files.length&&!halt;i++){
-  prog.textContent='Identifying photo '+(i+1)+' of '+files.length+'\u2026';const it={ok:false};
-  try{const f=files[i],r=await Promise.all([shrink(URL.createObjectURL(f)),exif(f)]);it.img=r[0];it.meta=r[1];const o={images:[it.img.blob],modelTier:'default',cache:false};let res;
+  if(crops.length&&crops[i]===null)continue;
+  prog.textContent='Identifying photo '+(i+1)+' of '+files.length+'\u2026';const it={ok:false,orig:URL.createObjectURL(files[i])};
+  try{const f=files[i],r=await Promise.all([shrink(crops.length?crops[i]:URL.createObjectURL(f)),exif(f)]);it.img=r[0];it.meta=r[1];const o={images:[it.img.blob],modelTier:'default',cache:false};let res;
    try{res=await sample(batchPrompt(),o)}catch(e){if(e&&e.code==='rate_limited'){prog.textContent+=' (waiting a moment)';await new Promise(z=>setTimeout(z,8000));res=await sample(batchPrompt(),o)}else throw e}
    it.d=parseJ(res.text);it.ok=!!(it.d.matches&&it.d.matches.length)}
   catch(e){it.err=e&&e.code==='rate_limited'?'rate':'fail'}
   items.push(it);batchRow(it,list)}
  const n=items.filter(z=>z.ok).length;prog.textContent=(halt?'Stopped. ':'')+n+' of '+items.length+' photo'+(items.length===1?'':'s')+' identified. Review the results, then save.';stop.remove();
- if(n){sv.onclick=async()=>{sv.disabled=true;const a=load();let c=0;for(const it of items){if(!it.ok||!it.cb||!it.cb.checked)continue;const d=it.d,m=d.matches[0],x=d.detail||{},lc=it.loc.value.trim();
+ {sv.onclick=async()=>{sv.disabled=true;const a=load();let c=0;for(const it of items){if(!it.ok||!it.cb||!it.cb.checked)continue;const d=it.d,m=d.matches[0],x=d.detail||{},lc=it.loc.value.trim();
    a.unshift({id:Date.now()+c,cat:catOf(d.category),common:m.common,sci:m.scientific,conf:Math.round(m.confidence||0),loc:lc,date:it.dt.value,notes:'',family:x.family||'',safety:(x.safety&&x.safety.level)||'',fl:(x.florida&&x.florida.status)||'',info:{m:d.matches||[],x:x},cam:camStr(it.meta),photo:await thumbU(it.img.url)});learn(lc);c++;it.cb.disabled=true}
   if(c&&store(a)){prog.textContent='Saved '+c+' sighting'+(c===1?'':'s')+'. Find them in the Sightings tab.'}else sv.disabled=false};card.append(sv)}}
 function batchPrompt(){return 'You are an expert naturalist. Identify the living thing in the attached photo. Reply with ONLY valid JSON (no markdown) in this shape: '+SCHEMA+regNote()}
-function batchRow(it,list){
+function batchRow(it,list,old){
  const c=h('div','card'),row=h('div','ent'),t=h('div','t'),im=h('img'),d=it.d||{},m=(d.matches||[])[0],x=d.detail||{};if(it.img)im.src=it.img.url;
  if(it.ok){const sf=x.safety&&x.safety.level,fl=x.florida&&x.florida.status&&!/not appl/i.test(x.florida.status)?x.florida.status:'';t.append(h('b',0,m.common),h('div','sci',m.scientific||''),h('div','fine',Math.round(m.confidence||0)+'% match'+(sf&&sf!=='safe'?' \u00b7 '+(sf==='danger'?'\u26a0\ufe0f Hazardous':'\u26a1 Use caution'):'')+(fl?' \u00b7 \ud83c\udf34 '+fl:'')))}
  else t.append(h('b',0,'Could not identify'),h('div','fine',it.err==='rate'?'Too many requests, so this one was skipped.':'No living subject was found, or the request failed.'));
- row.append(im,t);c.append(row);
+ row.append(im,t);c.append(row);{const cb2=h('button','mini s',it.ok?'\u2702\ufe0f Crop and re-identify':'\u2702\ufe0f Crop and try again');cb2.style.marginTop='8px';cb2.onclick=()=>reid(it,list,c);c.append(cb2)}
  if(it.ok){const cb=h('input'),l=h('label','fine'),loc=h('input'),dt=h('input');cb.type='checkbox';cb.checked=true;l.append(cb,document.createTextNode(' Save to My Sightings'));l.style.display='block';l.style.margin='8px 0';
   loc.type='text';loc.placeholder='Where was this?';loc.value=exLoc(it.meta)||($('#cty').value?$('#cty').value+($('#rg').value==='st'?'':' County'):'');dt.type='date';dt.value=(it.meta&&it.meta.d)||todayS();it.cb=cb;it.loc=loc;it.dt=dt;
   c.append(l,loc,dt);if(it.meta)c.append(h('p','fine','\ud83d\udcf7 Date and location came from the photo where available.'))}
- list.append(c)}
+ if(old)list.replaceChild(c,old);else list.append(c);it.card=c;return c}
 
 const BEH=['','Resting','Feeding','Flying','Nesting','Singing or calling','Swimming','Basking','Hunting','Other'],WX=['','Sunny','Partly cloudy','Cloudy','Rain','Windy','Fog','Hot','Cold'],HAB=['','Wetland or marsh','Forest or hammock','Mangrove','Beach or coast','Prairie or field','Lake or river','Ocean or reef','Yard or park','Other'];
 function dfields(rec,box){const lab=t=>h('label','l',t),n=h('input'),tm=h('input'),mk=(o,v)=>{const q=h('select');o.forEach(x=>{const e=h('option',0,x||'Not set');e.value=x;q.append(e)});q.value=v||'';return q},b=mk(BEH,rec.beh),w=mk(WX,rec.wx),hb=mk(HAB,rec.hab);
@@ -498,7 +501,7 @@ function renderExplore(){
  c.append(lab('State'),stS,lab('County'),coS,lab('Month'),moS,lab('Type'),caS,go,h('p','fine','Results are AI-generated guidance from general knowledge, not live survey data. Confirm with local checklists such as eBird or iNaturalist.'));v.append(c,res);
  const show=()=>{res.replaceChildren();if(!ex.res)return;const q=seenSet(),w=wishL(),b=sec('Likely in '+ex.res.place+' \u00b7 '+MON[ex.res.mo]);
   if(!ex.res.list.length)b.append(h('p',0,'No species were returned. Try again.'));
-  ex.res.list.forEach(o=>{const k=h('div');k.style.cssText='border-top:1px solid var(--line);padding:10px 0';k.append(h('b',0,o.common||''),h('div','sci',o.scientific||''));const ch=h('div');[o.likelihood,o.status,o.category].filter(Boolean).forEach(z=>ch.append(h('span','chip',z)));k.append(ch,h('p','fine',o.note||''));
+  ex.res.list.forEach(o=>{const k=h('div');k.style.cssText='border-top:1px solid var(--line);padding:10px 0';k.append(h('b',0,o.common||''),h('div','sci',o.scientific||''));const ch=h('div');[o.likelihood,o.status,o.category].filter(Boolean).forEach(z=>ch.append(h('span','chip',z)));k.append(ch,h('p','fine',o.note||''),photoRow(o));
    const seen=isSeen({common:o.common,sci:o.scientific},q),onw=w.some(z=>(z.sci&&o.scientific&&z.sci.toLowerCase()===o.scientific.toLowerCase())||(z.common&&z.common.toLowerCase()===(o.common||'').toLowerCase()));
    if(seen)k.append(h('span','chip','\u2705 Already on your life list'));else if(onw)k.append(h('span','chip','\u2b50 On your wish list'));else{const a=h('button','mini s','\u2b50 Add to wish list');a.onclick=()=>{if(wishAdd({common:o.common,sci:o.scientific,cat:catOf(o.category)}))renderExplore()};k.append(a)}
    b.append(k)});res.append(b)};
@@ -553,5 +556,29 @@ function skyBox(e){const ok=/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(e.date||'');if(!
  add(moonLine(moonIll(ph||new Date(mid.valueOf()+21*36e5)))+(mt.rise||mt.set?' \u00b7 rises '+f(mt.rise)+', sets '+f(mt.set):''));
  if(ph){const al=sunAlt(ph,lat,lng),lb=al>6?'Daylight':al>-4?'Golden hour':al>-8?'Blue hour':al>-18?'Twilight':'Night';add('\ud83d\udd50 At '+e.tm+': '+lb+' (sun '+Math.abs(Math.round(al))+'\u00b0 '+(al>=0?'above':'below')+' the horizon)')}
  w.append(h('p','fine','Calculated for the photo date in local time'+(r[2]===1?'. The location is only approximate (a state or county center), so times can be off by up to about 30 minutes':'')+'.'));return w}
+
+function photoRow(o,sm){const w=h('div'),nm=o.scientific||o.common||'',lk=(t,u)=>{const a=h('a',0,t);a.href=u;a.target='_blank';a.rel='noopener noreferrer';a.style.cssText='display:inline-block;text-decoration:none;margin:0 6px 6px 0;padding:8px 12px;border:2px solid var(--acc);border-radius:12px;color:var(--acc);font-weight:700;font-size:14px';return a};
+ w.append(lk('\ud83d\udcf7 See photos','https://www.google.com/search?tbm=isch&q='+encodeURIComponent(nm+(o.common&&o.scientific?' '+o.common:''))),lk('\ud83c\udf3f iNaturalist','https://www.inaturalist.org/search?q='+encodeURIComponent(nm)));
+ if(!window.claude&&o.scientific){fetch('https://api.inaturalist.org/v1/taxa?per_page=1&rank=species&q='+encodeURIComponent(o.scientific)).then(r=>r.json()).then(d=>{const t=d.results&&d.results[0],p=t&&t.default_photo;if(!p)return;const im=h('img'),c=h('div','fine',(p.attribution||'')+' \u00b7 via iNaturalist');im.src=p.medium_url||p.square_url;im.alt=o.common||'';im.loading='lazy';im.style.cssText='width:100%;max-height:'+(sm?'110':'220')+'px;object-fit:cover;border-radius:10px;margin:6px 0';w.prepend(c);w.prepend(im)}).catch(()=>{})}
+ return w}
+
+async function reid(it,list,card){if(!sample||!it.orig)return;const v=await cropDialog(it.orig,'Crop photo');if(v===null)return;const lv=it.loc&&it.loc.value,dv=it.dt&&it.dt.value;card.style.opacity='.5';
+ try{it.img=await shrink(v);const o={images:[it.img.blob],modelTier:'default',cache:false};let res;try{res=await sample(batchPrompt(),o)}catch(e){if(e&&e.code==='rate_limited'){await new Promise(z=>setTimeout(z,8000));res=await sample(batchPrompt(),o)}else throw e}it.d=parseJ(res.text);it.ok=!!(it.d.matches&&it.d.matches.length);it.err=''}catch(e){it.ok=false;it.err=e&&e.code==='rate_limited'?'rate':'fail'}
+ batchRow(it,list,card);if(it.ok&&it.loc){if(lv)it.loc.value=lv;if(dv)it.dt.value=dv}}
+function cropDialog(src,label){return new Promise(res=>{const ed=$('#ed'),i=new Image();i.onerror=()=>res(src);i.onload=()=>{
+ const box=h('div','w'),W=Math.min(window.innerWidth-32,520),sc=Math.min(W/i.width,420/i.height),cw=Math.round(i.width*sc),ch=Math.round(i.height*sc),cv=h('canvas'),c={x:cw*.1,y:ch*.1,w:cw*.8,hh:ch*.8,m:null,p:null};
+ cv.width=cw;cv.height=ch;cv.style.cssText='display:block;margin:0 auto 10px;border-radius:12px;touch-action:none;max-width:100%';
+ const draw=()=>{const g=cv.getContext('2d');g.drawImage(i,0,0,cw,ch);g.fillStyle='rgba(0,0,0,.55)';g.fillRect(0,0,cw,c.y);g.fillRect(0,c.y+c.hh,cw,ch-c.y-c.hh);g.fillRect(0,c.y,c.x,c.hh);g.fillRect(c.x+c.w,c.y,cw-c.x-c.w,c.hh);g.strokeStyle='#fff';g.lineWidth=2;g.strokeRect(c.x,c.y,c.w,c.hh);g.fillStyle='#fff';[[c.x,c.y],[c.x+c.w,c.y],[c.x,c.y+c.hh],[c.x+c.w,c.y+c.hh]].forEach(([a,b])=>g.fillRect(a-8,b-8,16,16))};
+ const pt=e=>{const r=cv.getBoundingClientRect();return{x:(e.clientX-r.left)*cw/r.width,y:(e.clientY-r.top)*ch/r.height}};
+ cv.onpointerdown=e=>{const p=pt(e),nr=(a,b)=>Math.abs(p.x-a)<26&&Math.abs(p.y-b)<26;c.m=nr(c.x,c.y)?'tl':nr(c.x+c.w,c.y)?'tr':nr(c.x,c.y+c.hh)?'bl':nr(c.x+c.w,c.y+c.hh)?'br':(p.x>c.x&&p.x<c.x+c.w&&p.y>c.y&&p.y<c.y+c.hh)?'mv':null;c.p=p;if(c.m)cv.setPointerCapture(e.pointerId)};
+ cv.onpointermove=e=>{if(!c.m)return;const p=pt(e),dx=p.x-c.p.x,dy=p.y-c.p.y,k=v=>Math.max(0,v);c.p=p;let l=c.x,t=c.y,r=c.x+c.w,b=c.y+c.hh;
+  if(c.m==='mv'){const nx=Math.min(cw-c.w,k(l+dx)),ny=Math.min(ch-c.hh,k(t+dy));r=nx+c.w;b=ny+c.hh;l=nx;t=ny}else{if(c.m.includes('l'))l=Math.min(r-50,k(l+dx));else r=Math.max(l+50,Math.min(cw,r+dx));if(c.m.includes('t'))t=Math.min(b-50,k(t+dy));else b=Math.max(t+50,Math.min(ch,b+dy))}
+  c.x=l;c.y=t;c.w=r-l;c.hh=b-t;draw()};
+ cv.onpointerup=()=>{c.m=null};
+ const row=h('div','row'),u=h('button',0,'\u2702\ufe0f Use crop'),f=h('button','s','Use full photo'),sk=h('button','s','Skip this photo'),done=v=>{ed.hidden=true;ed.replaceChildren();res(v)};
+ u.onclick=()=>{const q=document.createElement('canvas');q.width=Math.round(c.w/sc);q.height=Math.round(c.hh/sc);q.getContext('2d').drawImage(i,c.x/sc,c.y/sc,c.w/sc,c.hh/sc,0,0,q.width,q.height);done(q.toDataURL('image/jpeg',.92))};
+ f.onclick=()=>done(src);sk.onclick=()=>done(null);row.append(u,f,sk);
+ box.append(h('h2',0,label||'Crop photo'),cv,h('p','fine','Drag the box or its corners to frame just the subject.'),row);ed.replaceChildren(box);ed.hidden=false;ed.scrollTop=0;draw()};i.src=src})}
+try{$('#bcrop').checked=localStorage.getItem('wildid.bcrop')==='1'}catch(e){}$('#bcrop').onchange=()=>{try{localStorage.setItem('wildid.bcrop',$('#bcrop').checked?'1':'0')}catch(e){}};
 regUI();applyDisp();
 </script></body></html>
