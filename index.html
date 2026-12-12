@@ -679,7 +679,7 @@ function showGuide(){const g=$('#gd'),steps=[];let i=0;
   Object.keys(SD).map(k=>SD[k][0]).sort().forEach(n=>{const o=h('option',0,n);o.value=n;ss.append(o)});ss.hidden=rs.value!=='st';
   rs.onchange=()=>{$('#rg').value=rs.value;regUI();ss.hidden=rs.value!=='st';if(rs.value==='st')$('#cty').value=ss.value};ss.onchange=()=>{$('#cty').value=ss.value;REG.st={n:ss.value,c:[]}};
   d.append(h('h1',0,'Where do you explore?'),h('p',0,'Choosing a region helps identification favor species found there and flags native, non-native, and invasive ones. You can change it any time on the Identify tab.'),rs,ss);return d});
- steps.push(()=>{const d=h('div'),u=h('ul');d.append(h('h1',0,'Make it an app, and keep it safe'));['On iPhone, tap Share, then Add to Home Screen. On Android, open the browser menu and tap Install app.','Your journal is saved on this device. In the Sightings tab, use Export backup now and then.','Photos you identify are sent to the AI service you connected. Details are in About & privacy.'].forEach(t=>u.append(h('li',0,t)));d.append(u);return d});
+ steps.push(()=>{const d=h('div'),u=h('ul');d.append(h('h1',0,'Make it an app, and keep it safe'));['On iPhone, tap Share, then Add to Home Screen. On Android, open the browser menu and tap Install app. Once installed, WildID also appears in the Share menu of your gallery.','Your journal is saved on this device. In the Sightings tab, use Export backup now and then.','Photos you identify are sent to the AI service you connected. Details are in About & privacy.'].forEach(t=>u.append(h('li',0,t)));d.append(u);return d});
  const fin=()=>{try{localStorage.setItem(GKY,'1')}catch(e){}g.hidden=true;g.replaceChildren()},draw=()=>{const w=h('div','w'),nav=h('div','row'),back=h('button','s','Back'),nx=h('button',0,i===steps.length-1?'Start exploring':'Next'),sk=h('button','s mini','Skip guide');
   back.onclick=()=>{i--;draw()};nx.onclick=()=>{if(i===steps.length-1)fin();else{i++;draw()}};sk.onclick=fin;if(i>0)nav.append(back);nav.append(nx);nav.style.marginTop='16px';
   const dots=h('p','fine','Step '+(i+1)+' of '+steps.length);w.append(dots,steps[i](),nav,sk);g.replaceChildren(w);g.hidden=false;g.scrollTop=0};draw()}
@@ -688,7 +688,7 @@ let dip=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();dip=e
 function instUI(){const b=$('#inst');b.replaceChildren();if(window.claude||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)||navigator.standalone)return;const c=h('div','card');c.append(h('h2',0,'\ud83d\udcf2 Install as an app'),h('p','fine','iPhone: tap Share, then Add to Home Screen. Android: open the browser menu and tap Install app. It opens full screen, and your journal and map work offline.'));if(dip){const k=h('button','mini','Install now');k.onclick=async()=>{dip.prompt();try{await dip.userChoice}catch(e){}dip=null;instUI()};c.append(k)}b.append(c)}
 instUI();
 if(!window.claude&&'serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
-initDB().then(()=>{try{if(!localStorage.getItem(GKY)&&load().length===0)showGuide()}catch(e){}return qLoad()}).then(()=>{qUI();if(navigator.onLine&&qAuto())qRun()});
+initDB().then(()=>{const sh=/[?&]shared=1/.test(location.search);try{if(!sh&&!localStorage.getItem(GKY)&&load().length===0)showGuide()}catch(e){}if(sh)handleShared();return qLoad()}).then(()=>{qUI();if(navigator.onLine&&qAuto())qRun()});
 addEventListener('online',()=>{qUI();if(qAuto())qRun()});addEventListener('offline',()=>qUI());
 
 let ML={pins:true,heat:false,routes:false,lines:true,labels:true,names:true,best:false,color:'cat'};try{Object.assign(ML,JSON.parse(localStorage.getItem('wildid.layers')||'{}'))}catch(e){}
@@ -834,5 +834,16 @@ function voiceBox(e){const w=h('div','card'),body=h('div'),msg=h('p','fine'),SR=
  w.append(r,body);
  if(SR){const dk=h('button','mini s','\ud83d\udde3\ufe0f Dictate to notes');dk.style.margin='8px 0';dk.onclick=()=>{try{const rc=new SR();rc.lang='en-US';rc.interimResults=false;rc.onresult=ev=>{const t=[...ev.results].map(x=>x[0].transcript).join(' ').trim();if(!t)return;const L=load(),i=L.findIndex(z=>z.id===e.id);if(i>=0){L[i].notes=(L[i].notes?L[i].notes+'\n':'')+t;store(L);e.notes=L[i].notes}msg.textContent='Added to your notes: '+t};rc.onerror=ev=>{msg.textContent='Dictation did not work ('+(ev.error||'unknown')+'). It needs a connection and microphone access.'};rc.onend=()=>{dk.textContent='\ud83d\udde3\ufe0f Dictate to notes'};rc.start();dk.textContent='Listening\u2026'}catch(x){msg.textContent='Dictation is not available here.'}};w.append(dk)}
  w.append(msg,h('p','fine','Recordings stay on this device and are included in your backup file. Dictation uses your browser\u2019s speech service, which may send the audio to its maker.'));show();return w}
+
+async function handleShared(){try{history.replaceState(null,'',location.pathname)}catch(e){}
+ if(!window.caches)return;const c=await caches.open('wildid-share'),ks=await c.keys(),files=[];
+ for(const k of ks){const r=await c.match(k);if(!r)continue;const b=await r.blob();files.push(new File([b],'shared-'+files.length+'.jpg',{type:b.type||'image/jpeg'}));await c.delete(k)}
+ if(!files.length)return;tab(1);
+ const one=()=>{meta=null;exif(files[0]).then(m=>{meta=m});pick(URL.createObjectURL(files[0]))};
+ if(files.length===1){one();return}
+ const g=$('#gd'),w=h('div','w'),a=h('button',0,'\ud83d\uddc2\ufe0f Batch identify all '+files.length),b=h('button','s','Identify the first photo only'),d=h('button','s','Cancel'),close=()=>{g.hidden=true;g.replaceChildren()};
+ a.onclick=()=>{close();if(!sample){alert('AI features are not connected yet. Add your key under About & privacy.');return}runBatch(files)};b.onclick=()=>{close();one()};d.onclick=close;
+ [a,b,d].forEach(x=>{x.style.marginBottom='10px';x.style.width='100%'});
+ w.append(h('h1',0,files.length+' photos shared'),h('p',0,'What would you like to do with them?'),a,b,d);g.replaceChildren(w);g.hidden=false}
 regUI();applyDisp();
 </script></body></html>
