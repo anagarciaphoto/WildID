@@ -1,6 +1,6 @@
 {
-  "name": "WildID",
-  "short_name": "WildID",
+  "name": "Ana’s Field Guide",
+  "short_name": "Field Guide",
   "description": "Identify and journal birds, plants, flowers, insects, and animals.",
   "start_url": "./",
   "scope": "./",
