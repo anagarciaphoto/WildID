@@ -44,7 +44,7 @@ html.hc[data-theme="dark"]{--bg:#000;--card:#000;--ink:#fff;--mute:#ececec;--lin
 <p style="margin:6px 0 12px;font-size:14px;line-height:1.5"><b>Welcome to Ana’s WildID Field Guide – Nature Identifier.</b> Snap or upload a photo of a bird, plant, flower, insect, or animal to see the closest matches with a confidence percentage, plus names, family, look-alikes, safety warnings, and care notes. Save your finds to your sightings journal, see them on the map, and build your life list.</p>
 <div id="note" class="ban caution" hidden>AI features (identify, follow-up questions, Explore, captions) need an AI key. Tap here, then add your key under AI connection. Your journal, map, life list, and backups already work.</div>
 <div class="tabs"><button id="t1">Identify</button><button id="t2" class="s">📒 Sightings</button><button id="t3" class="s">🗺️ Map</button><button id="t4" class="s">🏆 Life List</button><button id="t5" class="s">🔭 Explore</button><button id="t6" class="s">🥾 Outings</button></div>
-<div id="v1"><div class="card"><h2>🔎 What are you identifying?</h2><select id="md"><option value="0">An animal, plant, or insect (photo of the thing itself)</option><option value="1">🐾 Tracks &amp; signs (footprints, scat, burrows)</option></select></div><div class="card" id="tkt" hidden></div><div class="card" id="lvt"></div>
+<div id="v1"><div class="card"><h2>🔎 What are you identifying?</h2><select id="md"><option value="0">An animal, plant, or insect (photo of the thing itself)</option><option value="1">🐾 Tracks &amp; signs (footprints, scat, burrows)</option><option value="2">🎧 Sounds (bird song, frog calls, animal noises)</option></select></div><div class="card" id="tkt" hidden></div><div class="card" id="lvt"></div><div class="card" id="snd" hidden></div>
 <div class="card"><h2>📍 Where are you identifying?</h2><p class="fine" style="margin-top:0">Choose your state, then a section of it. This helps the AI favor species found there.</p><select id="stt" aria-label="State"></select><select id="sec" aria-label="Section of the state" hidden></select><select id="rg" hidden><option value="">Off (no regional focus)</option><option value="sf">South Florida</option><option value="sw">Southwest Florida</option><option value="ce">Central Florida</option><option value="no">North Florida &amp; Panhandle</option><option value="st">Another U.S. state…</option></select><select id="cty" aria-label="County" hidden></select><details class="fine" id="rgd" hidden><summary id="rgs"></summary><span id="rgn"></span></details></div>
 <div class="card" id="pick">
 <video id="vid" playsinline muted hidden></video>
@@ -98,7 +98,7 @@ function show(d){
  const bar=h('div','bar'),i=h('i');i.style.width=pc+'%';bar.append(i);c.append(bar,photoRow(top));
  if(m.length>1){c.append(h('h2',0,'Other possibilities'));c.lastChild.style.marginTop='14px';
   m.slice(1).forEach(o=>{const b=h('button','alt',Math.round(o.confidence||0)+'% · '+o.common);b.append(h('small',0,o.scientific+' — tap for details'));b.onclick=()=>run(o.common+' ('+o.scientific+')');c.append(b,photoRow(o,true))})}
- out.append(c);{const tk=trackBox(d,x,d.matches);if(tk)out.append(tk)}
+ out.append(c);{const tk=trackBox(d,x,d.matches);if(tk)out.append(tk);const sb=soundBox(d,x,d.matches);if(sb)out.append(sb)}
  const s=x.safety;if(s){const lv=['safe','caution','danger'].includes(s.level)?s.level:'caution';
   const b=h('div','ban '+lv);b.append(h('b',0,(lv==='danger'?'⚠️ ':lv==='caution'?'⚡ ':'✅ ')+(s.summary||'Safety')),h('span',0,s.notes||''));out.append(b)}
  if(x.florida&&x.florida.status&&!/not appl/i.test(x.florida.status)){const st=x.florida.status.toLowerCase(),lv=/invasive/.test(st)?'danger':/non/.test(st)?'caution':'safe',b=h('div','ban '+lv);b.append(h('b',0,'🌴 '+(REG[$('#rg').value]||{n:'Florida'}).n+': '+x.florida.status),h('span',0,x.florida.note||''));out.append(b);const tp=rptTip(x.florida.status);if(tp)out.append(tp)}const f=sec('Profile'),dl=h('dl');
@@ -127,7 +127,7 @@ function saveCard(top,x,d){
  const dd=h('details');dd.append(h('summary',0,'More details (count, behavior, time, weather, habitat)'));const gd=dfields({tm:(meta&&meta.t)||''},dd);
  let hint=null;if(meta){if(meta.d)dt.value=meta.d;if(meta.la!=null){const st=stAt(meta.la,meta.lo),co=st?ctyAt(st,meta.la,meta.lo):'',sf2=st==='LA'?' Parish':(st==='AK'||st==='DC'?'':' County');loc.value=(st?[co&&co+sf2,S()[st].n].filter(Boolean).join(', ')+' ':'')+'('+meta.la.toFixed(4)+', '+meta.lo.toFixed(4)+')'}hint=h('p','fine','\ud83d\udcf7 '+(meta.la!=null&&meta.d?'Date and location were filled in from your photo.':meta.la!=null?'Location was filled in from your photo.':meta.d?'Date was filled in from your photo.':'Camera details were read from your photo.'))}
  const pcl=h('label','fine'),pcb=h('input');pcb.type='checkbox';pcb.checked=/protected|endangered|threatened/i.test(fl||'');pcl.append(pcb,document.createTextNode(' \ud83d\udee1\ufe0f Protect this location when sharing (cards and PDFs show only the state)'));pcl.style.display='block';pcl.style.margin='8px 0';
- let vb=null;const vm=h('p','fine'),vw=h('div');vw.append(h('label','l','Voice note (optional)'),recorder(b=>{vb=b;vm.textContent='Voice note ready. It will be saved with the sighting.'}),vm);
+ let vb=(typeof SN!=='undefined'&&SN.on&&SN.wav)||null;const vm=h('p','fine',vb?'\ud83c\udfa7 Your sound recording will be saved with this sighting.':''),vw=h('div');vw.append(h('label','l','Voice note (optional)'),recorder(b=>{vb=b;vm.textContent='Voice note ready. It will be saved with the sighting.'}),vm);
  const sv=h('button',0,'Save sighting'),sh=h('button','s','🖼️ Share card'),r=h('div','row');r.append(sv,sh);
  const cf=Math.round(top.confidence||0);
  sv.onclick=async()=>{const a=load();const nid=Date.now();a.unshift({id:nid,vn:(vb&&IDBX)?1:0,prot:pcb.checked,cat:catOf(d.category),common:top.common,sci:top.scientific,conf:cf,loc:loc.value.trim(),date:dt.value,notes:nt.value.trim(),...gd(),outing:outResolve(os.value,dt.value,loc.value),cam:camStr(meta),family:x.family||'',safety:sf,fl:fl,info:{m:d.matches||[],x:x},photo:await thumb(),photos:await Promise.all(xi.map(z=>thumbU(z.url)))});if(store(a)){if(vb&&IDBX)vnPut(nid,vb);learn(loc.value);sv.textContent='Saved ✓';{const wl=wishL().filter(w=>(w.sci&&top.scientific&&w.sci.toLowerCase()===top.scientific.toLowerCase())||(w.common&&w.common.toLowerCase()===(top.common||'').toLowerCase()));if(wl.length)sv.textContent='Saved ✓  \ud83c\udf89 From your wish list!'}sv.disabled=true}};
@@ -174,7 +174,7 @@ function infoBlock(e){const w=h('div'),i=e.info;
  const x=i.x||{},m=i.m||[],s=x.safety,fl=x.florida;
  if(s){const lv=['safe','caution','danger'].includes(s.level)?s.level:'caution',b=h('div','ban '+lv);b.append(h('b',0,(lv==='danger'?'⚠️ ':lv==='caution'?'⚡ ':'✅ ')+(s.summary||'Safety')),h('span',0,s.notes||''));w.append(b)}
  if(fl&&fl.status&&!/not appl/i.test(fl.status)){const st=fl.status.toLowerCase(),lv=/invasive/.test(st)?'danger':/non/.test(st)?'caution':'safe',b=h('div','ban '+lv);b.append(h('b',0,'🌴 Florida: '+fl.status),h('span',0,fl.note||''));w.append(b);const tp=rptTip(fl.status,e.loc||'');if(tp)w.append(tp)}
- const dl=h('dl');[['Match',e.conf!=null?e.conf+'%':''],['Known as',(x.aka||[]).join(', ')],['Family',x.family],['Order',x.order],['Found',x.range],['Habitat',x.habitat],['Size',x.size]].forEach(([k,v])=>{if(v)dl.append(h('dt',0,k),h('dd',0,v))});w.append(dl,seaBtn({common:e.common,sci:e.sci}));{const tk=trackBox({category:e.cat==='Tracks & signs'?'tracks':''},x,[{common:e.common,scientific:e.sci}]);if(tk)w.append(tk)}
+ const dl=h('dl');[['Match',e.conf!=null?e.conf+'%':''],['Known as',(x.aka||[]).join(', ')],['Family',x.family],['Order',x.order],['Found',x.range],['Habitat',x.habitat],['Size',x.size]].forEach(([k,v])=>{if(v)dl.append(h('dt',0,k),h('dd',0,v))});w.append(dl,seaBtn({common:e.common,sci:e.sci}));{const tk=trackBox({category:e.cat==='Tracks & signs'?'tracks':''},x,[{common:e.common,scientific:e.sci}]);if(tk)w.append(tk);const sb=soundBox(null,x,[{common:e.common,scientific:e.sci}]);if(sb)w.append(sb)}
  if(x.about){const p=h('p',0,x.about);p.style.marginTop='10px';w.append(p)}
  if(x.fun)w.append(h('p','fine','💡 '+x.fun));
  if(x.similar&&x.similar.length){w.append(h('h2',0,'Similar species'));x.similar.forEach((o,ii)=>{const p=h('p');p.append(h('b',0,o.name+': '),document.createTextNode(o.difference||''),cmpBtn({common:e.common,sci:e.sci},x.similar,ii));w.append(p)})}
@@ -607,10 +607,11 @@ function aiCfg(){try{return JSON.parse(localStorage.getItem(AIK)||'null')||{p:'g
 const b64=b=>new Promise(ok=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.readAsDataURL(b)});
 async function aiFail(r){let m='';try{const d=await r.json();m=(d.error&&(d.error.message||d.error))||''}catch(e){}return Object.assign(new Error(typeof m==='string'&&m?m:'HTTP '+r.status),{code:r.status===429?'rate_limited':'http_'+r.status})}
 async function gemCall(c,prompt,o){const parts=[{text:prompt}];for(const b of((o&&o.images)||[]))parts.push({inline_data:{mime_type:b.type||'image/jpeg',data:await b64(b)}});
+ for(const b of((o&&o.audio)||[]))parts.push({inline_data:{mime_type:'audio/wav',data:await b64(b)}});
  const body={contents:[{role:'user',parts}],generationConfig:{temperature:0.3}};if(/ONLY valid JSON/.test(prompt))body.generationConfig.responseMimeType='application/json';
  const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(c.model)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':c.key},body:JSON.stringify(body)});
  if(!r.ok)throw await aiFail(r);const d=await r.json(),k=((d.candidates||[])[0]||{}).content;return{text:((k&&k.parts)||[]).map(x=>x.text||'').join('')}}
-async function claCall(c,prompt,o){const k=[];for(const b of((o&&o.images)||[]))k.push({type:'image',source:{type:'base64',media_type:b.type||'image/jpeg',data:await b64(b)}});k.push({type:'text',text:prompt});
+async function claCall(c,prompt,o){if(o&&o.audio&&o.audio.length)throw Object.assign(new Error('Claude keys cannot listen to audio.'),{code:'no_audio'});const k=[];for(const b of((o&&o.images)||[]))k.push({type:'image',source:{type:'base64',media_type:b.type||'image/jpeg',data:await b64(b)}});k.push({type:'text',text:prompt});
  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':c.key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:c.model,max_tokens:4096,messages:[{role:'user',content:k}]})});
  if(!r.ok)throw await aiFail(r);const d=await r.json();return{text:(d.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('')}}
 const makeSample=c=>(prompt,o)=>c.p==='claude'?claCall(c,prompt,o):gemCall(c,prompt,o);
@@ -1020,7 +1021,7 @@ function tkBuild(){const f=$('#tkf');if(!f)return;f.replaceChildren();const c=h(
  c.append(h('label','l','Width, length, and stride of a clear print'),r);
  c.append(...sel('surf',['','Sand','Mud','Soft soil','Clay','Grass or leaves','Snow','Hard ground'],'What is the ground?'),...sel('scale',['','Ruler','Coin','Pen or key','Hand or foot','Nothing for scale'],'What is next to the track for scale?'));
  c.append(tkTips(false));f.append(c)}
-function tkSync(){if(typeof TK==='undefined'||!TK)return;const on=TK.on,b2=$('#b2');{const lv=$('#lvt');if(lv){lv.hidden=on;const d2=lv.querySelector('details');if(d2&&b2)d2.open=b2.hidden}}$('#tkt').hidden=!on;$('#tkf').hidden=!(on&&b2&&!b2.hidden);$('#md').value=on?'1':'0';$('#go').textContent=on?'\ud83d\udc3e Identify tracks':'\ud83d\udd0d Identify';const d=document.querySelector('#tkt details');if(d&&b2)d.open=b2.hidden;if(on&&!$('#tkf').childNodes.length)tkBuild()}
+function tkSync(){if(typeof TK==='undefined'||!TK)return;const on=TK.on,b2=$('#b2');{const lv=$('#lvt');if(lv){lv.hidden=on||(typeof SN!=='undefined'&&SN.on);const d2=lv.querySelector('details');if(d2&&b2)d2.open=b2.hidden}}$('#tkt').hidden=!on;$('#tkf').hidden=!(on&&b2&&!b2.hidden);$('#md').value=on?'1':(typeof SN!=='undefined'&&SN.on?'2':'0');$('#go').textContent=on?'\ud83d\udc3e Identify tracks':'\ud83d\udd0d Identify';const d=document.querySelector('#tkt details');if(d&&b2)d.open=b2.hidden;if(on&&!$('#tkf').childNodes.length)tkBuild()}
 function lvTips(){const d=h('details'),ul=h('ul');d.open=true;d.append(h('summary',0,'\ud83d\udcf8 Tips for the best results'));
  [['Fill the frame.','Get close, or zoom, so the subject takes up most of the photo. Use the crop box to trim away the rest.'],
   ['Keep it sharp.','Tap the screen on the subject to focus, hold the phone steady, and brace your elbows. Blurry photos are the top reason for a wrong match.'],
@@ -1077,6 +1078,78 @@ function regPair(){const a=h('select'),b=h('select');regStates(a,true);a.value=$
 (function(){regStates($('#stt'),true);let st='FL',sc='sf',has=false;
  try{const a=localStorage.getItem('wildid.stt');if(a!==null){st=a;sc=localStorage.getItem('wildid.sec')||'';has=true}else{const o=localStorage.getItem('wildid.rg');if(o!==null){has=true;if(o==='')st='';else if(o==='st'){st='FL';sc='st'}else sc=o}}}catch(e){}
  if(st&&!SD[st])st='FL';$('#stt').value=st;regSecs($('#sec'),st,sc||(st==='FL'?'sf':''));regApply()})();
+
+/* ===== Sound ID ===== */
+var SN={on:false,wav:null,wave:null,notes:''};
+function snTips(){const d=h('details'),ul=h('ul');d.open=true;d.append(h('summary',0,'\ud83c\udfa7 Tips for the best recording'));
+ [['Get close, then be still.','Stand a few steps from where the sound is coming from. Stay quiet and still, with no talking, walking, or rustling, so the microphone hears the animal and not you.'],
+  ['Record 15 to 60 seconds.','Longer is better than a single note. Wait for the call to repeat, because repeats make the pattern clear. If your file is longer than a minute, the loudest minute is used.'],
+  ['Point the microphone at the sound.','Hold the phone steady, away from your body, and keep fingers and cases off the microphone, which is usually at the bottom edge.'],
+  ['Cut the noise.','Move away from roads, running water, air conditioners, and wind. Cup a hand or hat near the phone to block wind. Use the phone itself, not Bluetooth earbuds, which sound muffled.'],
+  ['Pick the right time.','Birds sing most at dawn. Frogs, owls, and insects are loudest after dusk and after rain.'],
+  ['Try video if you can see it.','A video lets you capture the animal too. Upload the video here, and the sound is used. A photo of the animal also works well in the regular mode.'],
+  ['Add a note.','Say what you saw or where you were, such as marsh, pine woods, or backyard. Habitat clues help the AI narrow it down.'],
+  ['Expect a likely match, not a sure one.','Sound is harder than a photo, especially with several animals at once. Merlin Bird ID has its own Sound ID for birds, which is worth using to double-check.']
+ ].forEach(([a,b])=>{const li=h('li');li.append(h('b',0,a+' '),document.createTextNode(b));li.style.marginBottom='6px';ul.append(li)});ul.style.paddingLeft='20px';d.append(ul);return d}
+function wavBlob(f,sr){const n=f.length,b=new ArrayBuffer(44+n*2),v=new DataView(b),w=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);for(let i=0;i<n;i++){const s=Math.max(-1,Math.min(1,f[i]));v.setInt16(44+i*2,s<0?s*32768:s*32767,true)}return new Blob([b],{type:'audio/wav'})}
+async function snProcess(blob){
+ const AC=window.AudioContext||window.webkitAudioContext,OC=window.OfflineAudioContext||window.webkitOfflineAudioContext;if(!AC||!OC)throw new Error('This browser cannot read audio files.');
+ const ac=new AC();let buf;try{buf=await ac.decodeAudioData(await blob.arrayBuffer())}catch(e){throw new Error('That file could not be read. Try an MP3, M4A, or WAV file, or a phone video.')}finally{try{ac.close()}catch(e){}}
+ const sr=buf.sampleRate,L=buf.length,nc=buf.numberOfChannels,m=new Float32Array(L);
+ for(let c=0;c<nc;c++){const d=buf.getChannelData(c);for(let i=0;i<L;i++)m[i]+=d[i]/nc}
+ const W=60,tot=buf.duration;let st=0,len=L;
+ if(tot>W){const secs=Math.floor(tot),e=new Float64Array(secs);for(let s=0;s<secs;s++){let a=0;for(let i=s*sr,j=Math.min(L,(s+1)*sr);i<j;i++)a+=m[i]*m[i];e[s]=a}let best=-1,bs=0,run=0;for(let s=0;s<secs;s++){run+=e[s];if(s>=W)run-=e[s-W];if(s>=W-1&&run>best){best=run;bs=s-W+1}}st=bs*sr;len=Math.min(L-st,W*sr)}
+ const n16=Math.max(1,Math.round(len*16000/sr)),oc=new OC(1,n16,16000),ob=oc.createBuffer(1,len,sr);ob.copyToChannel(m.subarray(st,st+len),0);
+ const src=oc.createBufferSource();src.buffer=ob;src.connect(oc.destination);src.start();
+ const o=(await oc.startRendering()).getChannelData(0).slice();let pk=0;for(let i=0;i<o.length;i++)pk=Math.max(pk,Math.abs(o[i]));
+ if(pk<0.02)throw new Error('That recording is almost silent. Try again closer to the sound.');
+ const g=Math.min(8,.9/pk);if(g>1.2)for(let i=0;i<o.length;i++)o[i]*=g;
+ const cv=document.createElement('canvas');cv.width=640;cv.height=180;const x=cv.getContext('2d');x.fillStyle='#1f3a2e';x.fillRect(0,0,640,180);x.fillStyle='#9fd6b5';
+ const k=Math.floor(o.length/640)||1;for(let c=0;c<640;c++){let a=0;for(let i=c*k,j=Math.min(o.length,i+k);i<j;i++)a=Math.max(a,Math.abs(o[i]));const hh=Math.max(2,a*160);x.fillRect(c,90-hh/2,1,hh)}
+ const wb=await new Promise(r=>cv.toBlob(r,'image/jpeg',.85));
+ return{wav:wavBlob(o,16000),dur:o.length/16000,from:st/sr,total:tot,wave:{blob:wb,url:cv.toDataURL('image/jpeg',.7)}}}
+const mmss=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+function soundPrompt(notes){return 'You are an expert bioacoustician and field naturalist. The attached audio is a recording made outdoors. Identify the animal or animals making the sounds. Reply with ONLY valid JSON (no markdown) in this shape: '+SCHEMA+' Set category to the kind of animal heard: bird, mammal, insect, amphibian, reptile, or other. In matches, list the species most likely heard, best first, with cautious confidence percentages: identifying from sound alone is uncertain, so rarely go above 90. If several species are clearly audible, list each. If you hear no animal (only wind, traffic, water, speech, or music), return an empty matches array and explain in second_look. Do not use words spoken by people as clues. Add to detail a "sound" object: {"what_i_hear":"the pattern, pitch, rhythm, and number of notes, with rough timing","also_heard":"other animals or noises in the recording, or none","confirm":"what to listen or look for to confirm, or what to record next","quality":"good, fair, or poor, with one reason"}. In detail.similar, list species with similar calls and how their sounds differ. Do not claim anything you cannot hear.'+(notes?' The recorder says: '+notes+'.':'')+regNote()}
+async function runSound(notes,go){const out=$('#out'),bad=m=>out.replaceChildren(h('div','ban caution',m));
+ if(!SN.wav)return;
+ if(window.claude||!sample)return bad('Sound ID needs an AI key. Add a free Google Gemini key under About, Privacy and Terms, then AI connection.');
+ if(aiCfg().p==='claude')return bad('Sound ID needs a Google Gemini key, because Claude keys cannot listen to audio. Add a free Gemini key under About, Privacy and Terms, then AI connection.');
+ if(!navigator.onLine)return bad('Sound ID needs an internet connection. Try again when you are back online.');
+ out.replaceChildren(h('div','spin card','Listening\u2026'));go.disabled=true;
+ try{const r=await sample(soundPrompt(notes),{audio:[SN.wav],modelTier:'default',cache:false}),t=r.text,a=t.indexOf('{'),b=t.lastIndexOf('}'),d=JSON.parse(t.slice(a,b+1));
+  if(!d.matches||!d.matches.length){const c=h('div','card');c.append(h('h2',0,'No animal sound identified'),h('p',0,d.second_look||'The recording may be too quiet or noisy, or the animal may be too far away.'),h('p','fine','Try again closer, in a quieter spot, and record for at least 15 seconds. See the tips above.'));out.replaceChildren(c);return}
+  img=SN.wave;xi=[];meta=null;show(d)}
+ catch(e){bad(e&&e.code==='rate_limited'?'Too many requests right now. Wait a moment and try again.':'Sound identification did not work this time. Check your connection and AI key, then try again.')}
+ finally{go.disabled=false}}
+var SNX={};
+async function snPics(sci){if(SNX[sci])return SNX[sci];const id=await tkTid(sci);if(id===null)return null;if(!id)return{id:0,l:[]};try{const r=await fetch('https://api.inaturalist.org/v1/observations?taxon_id='+id+'&sounds=true&quality_grade=research&sound_license=cc0,cc-by,cc-by-nc,cc-by-sa,cc-by-nc-sa&order_by=votes&per_page=8'),j=await r.json();return SNX[sci]={id:id,l:(j.results||[]).map(o=>{const s=(o.sounds||[]).find(z=>z.file_url&&z.license_code);return s?{u:s.file_url,a:s.attribution||'',o:o.id}:null}).filter(Boolean).slice(0,3)}}catch(e){return null}}
+function snEx(ms){if(window.claude)return null;const L=(ms||[]).filter(z=>z&&z.scientific).slice(0,3);if(!L.length)return null;
+ const w=h('div'),hd=h('p',0,''),chips=h('div','chips'),box=h('div'),note=h('p','fine','');let cur=0;hd.append(h('b',0,'\ud83d\udd0a Compare with example recordings'));hd.style.margin='12px 0 6px';
+ const go=async i=>{cur=i;chips.replaceChildren();L.forEach((z,j)=>{const b=h('button',j===i?'':'s',z.common||z.scientific);b.onclick=()=>go(j);chips.append(b)});
+  box.replaceChildren(h('p','fine','Loading example recordings\u2026'));note.textContent='';
+  if(!navigator.onLine){box.replaceChildren(h('p','fine','Example recordings need an internet connection.'));return}
+  const r=await snPics(L[i].scientific);if(cur!==i)return;box.replaceChildren();
+  if(!r){box.append(h('p','fine','Example recordings could not be loaded right now.'));return}
+  if(!r.l.length){box.append(h('p','fine','No community recordings were found for '+(L[i].common||L[i].scientific)+'.'));return}
+  r.l.forEach(p=>{const row=h('div'),a=h('audio'),cr=h('a',0,'Original and credit');a.controls=true;a.preload='none';a.src=p.u;a.style.cssText='width:100%;margin-top:6px';cr.href='https://www.inaturalist.org/observations/'+p.o;cr.target='_blank';cr.rel='noopener';row.append(a,h('p','fine',p.a+' '),cr);row.lastChild.before(document.createTextNode(''));box.append(row)});
+  const m=h('a',0,'See more on iNaturalist');m.href='https://www.inaturalist.org/observations?taxon_id='+r.id+'&sounds&place_id=any&verifiable=any';m.target='_blank';m.rel='noopener';note.append(document.createTextNode('Recordings are by iNaturalist community members. Listen for the rhythm, pitch, and number of notes. '),m)};
+ w.append(hd,chips,box,note);go(0);return w}
+function soundBox(d,x,ms){const t=x&&x.sound;if(!t)return null;const c=sec('\ud83c\udfa7 About this sound'),b=h('div','ban caution');
+ b.append(h('b',0,'\u26a1 A likely match, not a certainty'),h('span',0,'Identifying animals by sound alone is hard, especially with several animals or background noise. For birds, Merlin Bird ID\u2019s Sound ID is a good way to double-check.'));b.style.marginBottom='10px';c.append(b);
+ {const ex=snEx(ms);if(ex)c.append(ex)}
+ const dl=h('dl');[['What the AI hears',t.what_i_hear],['Also heard',t.also_heard&&!/^none/i.test(t.also_heard)?t.also_heard:''],['Recording quality',t.quality],['Check next',t.confirm]].forEach(([k,v])=>{if(v)dl.append(h('dt',0,k),h('dd',0,v))});c.append(dl);return c}
+function sndSync(){const on=SN.on;$('#snd').hidden=!on;$('#pick').hidden=on}
+function snSetup(){const c=$('#snd');c.append(h('h2',0,'\ud83c\udfa7 Sound ID'),h('p','fine','Record or upload bird song, frog calls, or other animal sounds, and the AI will suggest what made them. Sound is harder than photos, so you will get a likely match and what to check next.'),snTips());
+ const row=h('div'),fb=h('button','s','\ud83d\udcc1 Choose an audio or video file'),fi=h('input'),st=h('p','fine'),pv=h('div'),nt=h('textarea'),go=h('button',0,'\ud83c\udfa7 Identify sound');
+ fi.type='file';fi.accept='audio/*,video/*';fi.hidden=true;nt.rows=2;nt.placeholder='Optional: what you saw, or the place and habitat (marsh, pine woods, backyard)';nt.style.marginTop='8px';pv.hidden=true;go.hidden=true;nt.hidden=true;fb.style.marginTop='8px';
+ const use=async b=>{st.textContent='Preparing the recording\u2026';pv.hidden=true;go.hidden=true;nt.hidden=true;SN.wav=null;
+  try{const r=await snProcess(b);SN.wav=r.wav;SN.wave=r.wave;pv.replaceChildren();const a=h('audio');a.controls=true;a.src=URL.createObjectURL(r.wav);a.style.cssText='width:100%;margin:8px 0 4px';const im=h('img');im.src=r.wave.url;im.alt='Sound waveform';im.style.cssText='width:100%;border-radius:10px;display:block';pv.append(im,a);pv.hidden=false;
+   st.textContent=r.total>r.dur+1?'Using the loudest minute, from '+mmss(r.from)+' to '+mmss(r.from+r.dur)+' of '+mmss(r.total)+'.':'Recording ready ('+Math.round(r.dur)+' seconds).';nt.hidden=false;go.hidden=false;{const dt=c.querySelector('details');if(dt)dt.open=false}}
+  catch(e){st.textContent=(e&&e.message)||'That recording could not be used.'}};
+ const rw=recorder(b=>use(b));fb.onclick=()=>fi.click();fi.onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)use(f)};
+ go.onclick=()=>runSound(nt.value.trim(),go);row.append(rw,fb,fi);c.append(row,st,pv,nt,go);
+ $('#md').onchange=()=>{const v=$('#md').value;TK.on=v==='1';SN.on=v==='2';try{localStorage.setItem('wildid.tk',TK.on?'1':'0')}catch(e){}tkSync();sndSync()};sndSync()}
+snSetup();
 
 regUI();applyDisp();
 </script></body></html>
