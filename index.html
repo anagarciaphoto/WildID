@@ -229,7 +229,7 @@ function ringP(pts,pj){return 'M'+pts.map(p=>{const z=pj(p[0],p[1]);return fx(z[
 function ctyP(c,pj){return c.p.concat(c.hl).map(r=>ringP(r,pj)).join('')}
 function edgeP(st,pj){return ((GEO.e&&GEO.e[st])||'').split(' ').filter(Boolean).map(t=>'M'+arcPts(+t-1).map(p=>{const z=pj(p[0],p[1]);return fx(z[0],z[1])}).join('L')).join('')}
 function myPlaces(){try{return JSON.parse(localStorage.getItem('wildid.places')||'{}')}catch(e){return{}}}
-function learn(loc){if(!loc)return;const m=loc.match(/[(](-?[0-9]+[.][0-9]+)[ ]*,[ ]*(-?[0-9]+[.][0-9]+)[)]/);if(!m)return;const nm=loc.replace(m[0],'').trim();if(nm.length<4||/county$/i.test(nm)||loc2(nm))return;const p=myPlaces();p[nm.toLowerCase()]=[+m[1],+m[2],nm];try{localStorage.setItem('wildid.places',JSON.stringify(p))}catch(e){}}
+function learn(loc){if(!loc)return;const m=loc.match(/[(](-?[0-9]+[.][0-9]+)[ ]*,[ ]*(-?[0-9]+[.][0-9]+)[)]/);if(!m)return;const nm=loc.replace(m[0],'').trim();if(nm.length<4||/county$/i.test(nm)||(()=>{const r=loc2(nm.split(',')[0].trim());return r&&r[2]!==3})())return;const p=myPlaces();p[nm.toLowerCase()]=[+m[1],+m[2],nm];try{localStorage.setItem('wildid.places',JSON.stringify(p))}catch(e){}}
 function clip(P,a,b,c){const o=[];for(let i=0;i<P.length;i++){const p=P[i],q=P[(i+1)%P.length],fp=a*p[0]+b*p[1]-c,fq=a*q[0]+b*q[1]-c;if(fp<=0)o.push(p);if((fp<0&&fq>0)||(fp>0&&fq<0)){const t=fp/(fp-fq);o.push([p[0]+t*(q[0]-p[0]),p[1]+t*(q[1]-p[1])])}}return o}
 let CELLS=null;
 function cells(){if(CELLS)return CELLS;CELLS={};const pj=(lo,la)=>[px(lo),py(la)];cty('FL').forEach(c=>{CELLS[c.n]=[].concat(...c.p).map(p=>pj(p[0],p[1]));CPATH[c.n]=ctyP(c,pj);ALLP+=CPATH[c.n]});return CELLS}
