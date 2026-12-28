@@ -79,16 +79,30 @@ $('#snap').onclick=()=>{const v=$('#vid'),c=document.createElement('canvas');c.w
 $('#re').onclick=()=>{img=null;xi=[];renderXi();$('#pv').hidden=true;$('#out').replaceChildren();step(0)};
 $('#go').onclick=()=>run();
 const SCHEMA='{"category":"bird|plant|flower|insect|mammal|reptile|amphibian|fish|other","matches":[{"common":"","scientific":"","confidence":0-100}],"second_look":"one short tip on which extra photo (angle, body part, or feature) would best confirm the identification, or empty if you are confident","detail":{"aka":["other common names"],"family":"","order":"","range":"where commonly found","habitat":"","about":"2-3 sentence background","size":"typical size","similar":[{"name":"","difference":"how to tell apart"}],"safety":{"level":"safe|caution|danger","summary":"short headline","notes":"poisonous/venomous/toxic to pets/bites/invasive etc."},"care":null,"fun":"one interesting fact","florida":null}}. If a Florida region is requested, set florida to {"status":"native|non-native|invasive|protected|not applicable","note":"short note on its status in that part of Florida, such as protection or FWC reporting"}. For plants and flowers set care to {"water":"","sun":"","soil":"","hardiness":"","height":"mature height","spread":"mature width","bloom":"bloom season/colors","tips":""}; otherwise null. Give 1-4 matches, best first, with honest confidence percentages (never 100 unless unmistakable). If nothing living is visible, return matches as an empty list.';
+
+let rwTries=0,rwT=null;
+function rateWait(box,retry,what){clearInterval(rwT);
+ if(rwTries>=3){rwTries=0;box.replaceChildren(h('div','ban danger',what+' did not complete. The AI service is still busy, so please wait a few minutes and try again.'));return}
+ rwTries++;let n=window.RWSEC||45;const b=h('div','ban caution'),tx=h('span'),now=h('button','mini','Try now'),cn=h('button','mini s','Cancel');now.style.cssText=cn.style.cssText='margin:8px 8px 0 0';
+ const upd=()=>{tx.textContent='The AI service is busy (too many requests). Trying again automatically in '+n+' second'+(n===1?'':'s')+'. Attempt '+rwTries+' of 3.'};upd();
+ b.append(tx,document.createElement('br'),now,cn);box.replaceChildren(b);
+ const stop=()=>clearInterval(rwT);rwT=setInterval(()=>{if(!document.body.contains(b)){stop();return}n--;if(n<=0){stop();retry()}else upd()},1000);
+ now.onclick=()=>{stop();retry()};cn.onclick=()=>{stop();rwTries=0;b.replaceChildren(h('b',0,'Cancelled. Tap Identify when you are ready to try again.'))}}
+function lookCard(top,d){const sci=(top.scientific||'').trim(),nm=(top.common||'').trim(),q=encodeURIComponent(sci||nm);if(!q)return document.createComment('');const c=sec('\ud83d\udd17 More sources');
+ const L=[['Wikipedia','https://en.wikipedia.org/wiki/Special:Search?search='+q],['GBIF: species records','https://www.gbif.org/species/search?q='+q]];
+ if(/^bird/i.test(d.category||'')){if(nm)L.unshift(['All About Birds (North American birds)','https://www.allaboutbirds.org/guide/'+nm.replace(/['\u2019]/g,'').trim().replace(/[^A-Za-z-]+/g,'_')]);if(sci)L.splice(1,0,['Xeno-canto: bird sound recordings','https://xeno-canto.org/explore?query='+encodeURIComponent(sci)])}
+ L.forEach(([t,u])=>{const a=h('a','',t+' \u2197');a.href=u;a.target='_blank';a.rel='noopener noreferrer';a.style.cssText='display:block;padding:9px 0;color:var(--acc);font-weight:600;text-decoration:none;border-bottom:1px solid var(--line)';c.append(a)});
+ c.append(h('p','fine','These open in your browser and search for the scientific name, so you can double-check the AI\u2019s identification against another source.'));return c}
 async function run(force){
  if(!sample||!img)return;if(!navigator.onLine&&!force&&SH.on){$('#out').replaceChildren(h('div','ban caution','Seashell mode needs an internet connection. Try again when you are back online.'));return}if(!navigator.onLine&&!force){queueAdd(img.url,meta);$('#out').replaceChildren(h('div','ban caution','You are offline. This photo was saved to the waiting list and will be identified when you are back online.'));$('#qb').scrollIntoView({behavior:'smooth'});return}const out=$('#out');out.replaceChildren(h('div','spin card','Consulting the field guide…'));$('#go').disabled=true;
  let p=TK.on?trackPrompt():SH.on?shellPrompt():'You are an expert naturalist. Identify the living thing in the attached photo. Reply with ONLY valid JSON (no markdown) in this shape: '+SCHEMA;
  if(xi.length)p+=' '+(xi.length+1)+' photos of the SAME subject are attached (the first is the main photo). Use them together to decide, and use second_look to say what is still uncertain.';
  if(force)p+=' The user wants details for this specific candidate: '+force+'. Keep it first in matches, and keep the other plausible candidates after it.';
  p+=regNote();try{const r=await sample(p,{images:[img.blob,...xi.map(z=>z.blob)],modelTier:'default',cache:false});const t=r.text,a=t.indexOf('{'),b=t.lastIndexOf('}');{const dd=JSON.parse(t.slice(a,b+1));if(TK.on){tkFix(dd,true);dd.detail=dd.detail||{};const mm=tkM();if(mm)dd.detail.measure=mm}else if(SH.on){dd.category='shell';dd.detail=dd.detail||{};const mm=shM();if(mm)dd.detail.measure=mm}show(dd)}}
- catch(e){if(!navigator.onLine||(e&&e.name==='TypeError'&&!e.code)){queueAdd(img.url,meta);out.replaceChildren(h('div','ban caution','The connection dropped, so this photo was saved to the waiting list and will be identified when you are back online.'));$('#go').disabled=false;return}out.replaceChildren(h('div','ban danger','Identification did not complete'+(e&&e.code==='rate_limited'?' (too many requests—please wait a moment).':'. Please try again.')))}
+ catch(e){if(!navigator.onLine||(e&&e.name==='TypeError'&&!e.code)){queueAdd(img.url,meta);out.replaceChildren(h('div','ban caution','The connection dropped, so this photo was saved to the waiting list and will be identified when you are back online.'));$('#go').disabled=false;return}if(e&&e.code==='rate_limited')rateWait(out,()=>run(force),'Identification');else out.replaceChildren(h('div','ban danger','Identification did not complete. Please try again.'))}
  $('#go').disabled=false}
 function sec(t){const c=h('div','card');c.append(h('h2',0,t));return c}
-function show(d){
+function show(d){rwTries=0;
  const out=$('#out');out.replaceChildren();const m=(d.matches||[]);
  if(!m.length){out.append(h('div','ban caution','No living subject could be identified. Try a closer, clearer photo.'));return}
  const x=d.detail||{},top=m[0];
@@ -103,7 +117,7 @@ function show(d){
   const b=h('div','ban '+lv);b.append(h('b',0,(lv==='danger'?'⚠️ ':lv==='caution'?'⚡ ':'✅ ')+(s.summary||'Safety')),h('span',0,s.notes||''));out.append(b)}
  if(x.florida&&x.florida.status&&!/not appl/i.test(x.florida.status)){const st=x.florida.status.toLowerCase(),lv=/invasive/.test(st)?'danger':/non/.test(st)?'caution':'safe',b=h('div','ban '+lv);b.append(h('b',0,'🌴 '+(REG[$('#rg').value]||{n:'Florida'}).n+': '+x.florida.status),h('span',0,x.florida.note||''));out.append(b);const tp=rptTip(x.florida.status);if(tp)out.append(tp)}const f=sec('Profile'),dl=h('dl');
  [['Known as',(x.aka||[]).join(', ')],['Scientific',top.scientific],['Family',x.family],['Order',x.order],['Found',x.range],['Habitat',x.habitat],['Size',x.size]].forEach(([k,v])=>{if(v){dl.append(h('dt',0,k),h('dd',0,v))}});
- f.append(dl,seaBtn({common:top.common,sci:top.scientific}));out.append(f);
+ f.append(dl,seaBtn({common:top.common,sci:top.scientific}));out.append(f);out.append(lookCard(top,d));
  if(x.about){const a=sec('Background');a.append(h('p',0,x.about));if(x.fun)a.append(h('p','fine','💡 '+x.fun));out.append(a)}
  if(x.similar&&x.similar.length){const a=sec('Similar species');x.similar.forEach((o,ii)=>{const p=h('p');p.append(h('b',0,o.name+': '),document.createTextNode(o.difference||''),cmpBtn({common:top.common,sci:top.scientific},x.similar,ii));a.append(p)});out.append(a)}
  const cr=x.care;if(cr){const a=sec('🌱 Plant care'),dl2=h('dl');
@@ -135,8 +149,10 @@ function saveCard(top,x,d){
  const cf=Math.round(top.confidence||0);
  sv.onclick=async()=>{const a=load();const nid=Date.now();a.unshift({id:nid,vn:(vb&&IDBX)?1:0,prot:pcb.checked,cat:catOf(d.category),common:top.common,sci:top.scientific,conf:cf,loc:loc.value.trim(),date:dt.value,notes:nt.value.trim(),...gd(),outing:outResolve(os.value,dt.value,loc.value),cam:camStr(meta),family:x.family||'',safety:sf,fl:fl,info:{m:d.matches||[],x:x},photo:(sndPh?await thumbU((await shrink(sndUrl)).url):await thumb()),wf:(snd&&!sndPh)?1:0,photos:await Promise.all(xi.map(z=>thumbU(z.url)))});if(store(a)){if(vb&&IDBX)vnPut(nid,vb);learn(loc.value);sv.textContent='Saved ✓';{const wl=wishL().filter(w=>(w.sci&&top.scientific&&w.sci.toLowerCase()===top.scientific.toLowerCase())||(w.common&&w.common.toLowerCase()===(top.common||'').toLowerCase()));if(wl.length)sv.textContent='Saved ✓  \ud83c\udf89 From your wish list!'}sv.disabled=true}};
  sh.onclick=()=>shareCard({common:top.common,sci:top.scientific,conf:cf,loc:loc.value.trim(),date:dt.value,photo:(sndUrl||img.url),fl:fl,prot:pcb.checked});
+ const ob=h('button','s','\ud83e\udd7e Save to an outing'),om=h('p','fine');r.append(ob);
+ ob.onclick=async()=>{if(!os.value){const same=outL().filter(o=>o.date===dt.value).sort((a,b)=>b.id-a.id)[0];os.value=same?String(same.id):'__new'}if(sv.disabled){const a=load();if(a[0]){a[0].outing=outResolve(os.value,a[0].date,a[0].loc);store(a)}}else await sv.onclick();const sd=load()[0],nmo=sd&&outName(sd);om.textContent=nmo?'Saved and added to outing: '+nmo:'';ob.disabled=true};
  const pv=load().filter(z=>(z.sci&&top.scientific&&z.sci.toLowerCase()===top.scientific.toLowerCase())||(z.common&&z.common.toLowerCase()===(top.common||'').toLowerCase())).length;
- c.append(...(pv?[h('p','fine','\ud83d\udd01 You have logged this species '+pv+' time'+(pv===1?'':'s')+' before. Saving will make this sighting #'+(pv+1)+'.')]:[]),...(hint?[hint]:[]),loc,gps,fnd,fm,fpl,dt,nt,dd,osl,os,pcl,...(snd?[pw]:[]),vw,r);return c}
+ c.append(...(pv?[h('p','fine','\ud83d\udd01 You have logged this species '+pv+' time'+(pv===1?'':'s')+' before. Saving will make this sighting #'+(pv+1)+'.')]:[]),...(hint?[hint]:[]),loc,gps,fnd,fm,fpl,dt,nt,dd,osl,os,pcl,...(snd?[pw]:[]),vw,r,om);return c}
 function ft(g,t,sz,st,y,col){do{g.font=st+' '+sz+'px Georgia,serif';sz-=2}while(g.measureText(t).width>960&&sz>24);g.fillStyle=col;g.fillText(t,60,y)}
 async function shareCard(r){
  try{const W=1080,H=1350,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');g.textBaseline='top';
@@ -1153,7 +1169,7 @@ async function runSound(notes,go){const out=$('#out'),bad=m=>out.replaceChildren
  try{const r=await sample(soundPrompt(notes),{audio:[SN.wav],modelTier:'default',cache:false}),t=r.text,a=t.indexOf('{'),b=t.lastIndexOf('}'),d=JSON.parse(t.slice(a,b+1));
   if(!d.matches||!d.matches.length){const c=h('div','card');c.append(h('h2',0,'No animal sound identified'),h('p',0,d.second_look||'The recording may be too quiet or noisy, or the animal may be too far away.'),h('p','fine','Try again closer, in a quieter spot, and record for at least 15 seconds. See the tips above.'));out.replaceChildren(c);return}
   img=SN.wave;xi=[];meta=null;show(d)}
- catch(e){bad(e&&e.code==='rate_limited'?'Too many requests right now. Wait a moment and try again.':'Sound identification did not work this time. Check your connection and AI key, then try again.')}
+ catch(e){if(e&&e.code==='rate_limited')rateWait(out,()=>runSound(notes,go),'Sound identification');else bad('Sound identification did not work this time. Check your connection and AI key, then try again.')}
  finally{go.disabled=false}}
 var SNX={};
 async function snPics(sci){if(SNX[sci])return SNX[sci];const id=await tkTid(sci);if(id===null)return null;if(!id)return{id:0,l:[]};try{const r=await fetch('https://api.inaturalist.org/v1/observations?taxon_id='+id+'&sounds=true&quality_grade=research&sound_license=cc0,cc-by,cc-by-nc,cc-by-sa,cc-by-nc-sa&order_by=votes&per_page=8'),j=await r.json();return SNX[sci]={id:id,l:(j.results||[]).map(o=>{const s=(o.sounds||[]).find(z=>z.file_url&&z.license_code);return s?{u:s.file_url,a:s.attribution||'',o:o.id}:null}).filter(Boolean).slice(0,3)}}catch(e){return null}}
